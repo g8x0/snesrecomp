@@ -1553,6 +1553,14 @@ static void GameReset(void) {
   ReportStateLoad();
 }
 
+/* A player's load shortcut (key, pad or Android button). A load that failed
+ * part-way may have changed the machine, so only an empty slot skips the reset. */
+static void ShortcutLoadSlot(int slot) {
+  /* A crash soon after a load is a different bug from a cold-boot one. */
+  host_report_breadcrumb("savestate load: slot %d (shortcut)", slot);
+  if (snes_savestate_menu_shortcut_load(slot)) GameReset();
+}
+
 /* The Reset hotkey, and the script's `reset`: one path, so a test of the
  * script command is a test of what the player presses. */
 static void ConsoleReset(void) {
@@ -4075,11 +4083,8 @@ static uint16_t PollTitleActions(void) {
     previous_quick = actions;
     if (!g_netplay_session && snesrecomp_host_frame_is_live() &&
         (!g_game->quick_state_allowed || g_game->quick_state_allowed())) {
-      if (pressed & (1u << 12)) snes_savestate_menu_write_slot(SNES_SAVESTATE_QUICK_SLOT);
-      else if (pressed & (1u << 13)) {
-        RtlSaveLoad(kSaveLoad_Load, SNES_SAVESTATE_QUICK_SLOT);
-        GameReset();
-      }
+      if (pressed & (1u << 12)) snes_savestate_menu_shortcut_save(SNES_SAVESTATE_QUICK_SLOT);
+      else if (pressed & (1u << 13)) ShortcutLoadSlot(SNES_SAVESTATE_QUICK_SLOT);
     }
     /* The first two bits are local quick-state commands, including when
      * unavailable online; all other title actions still reach the title. */
@@ -8649,8 +8654,11 @@ error_reading:;
   OverlaySelftestPadAttach();
   OpenAllGamepads();
 
-  if (g_config.autosave && !g_netplay_session)
-    HandleCommand(kKeys_Load + 0, true);
+  /* Silent, unlike the shortcut: the first run has no slot to load yet. */
+  if (g_config.autosave && !g_netplay_session) {
+    RtlSaveLoad(kSaveLoad_Load, 0);
+    GameReset();
+  }
 
   /* --resume-state: the in-game launcher restarted this game to apply a
    * setting a live session cannot take, and saved the moment it left. The
@@ -9806,7 +9814,7 @@ error_reading:;
   SnesMotionShutdown();
 
   if (g_config.autosave && !g_netplay_session)
-    HandleCommand(kKeys_Save + 0, true);
+    snes_savestate_menu_write_slot(0);
   /* A live config change made in-game -- a hotkey, a snesrecomp_set_* helper,
    * or a dependent game's own menu -- survives the session, like the
    * launcher's. */
@@ -9988,10 +9996,9 @@ static void HandleCommand(uint32 j, bool pressed) {
   if (!pressed)
     return;
   if (j <= kKeys_Load_Last) {
-    RtlSaveLoad(kSaveLoad_Load, j - kKeys_Load);
-    GameReset();
+    ShortcutLoadSlot((int)j - kKeys_Load);
   } else if (j <= kKeys_Save_Last) {
-    snes_savestate_menu_write_slot(j - kKeys_Save);
+    snes_savestate_menu_shortcut_save((int)j - kKeys_Save);
   } else {
     switch (j) {
     case kKeys_Fullscreen:

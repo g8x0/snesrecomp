@@ -452,6 +452,46 @@ int snes_savestate_menu_write_slot(int slot)
     return 1;
 }
 
+static void push_failed(int slot, const char *what)
+{
+    char text[40];
+    if (slot == SNES_SAVESTATE_QUICK_SLOT) snprintf(text, sizeof(text), "Quick slot %s failed", what);
+    else snprintf(text, sizeof(text), "Slot %02d %s failed", slot + 1, what);
+    snes_osd_push(text, 0);
+}
+
+int snes_savestate_menu_shortcut_save(int slot)
+{
+    if (!snes_savestate_menu_write_slot(slot)) {
+        push_failed(slot, "save");
+        return 0;
+    }
+    snes_osd_push_slot_saved(slot);
+    return 1;
+}
+
+int snes_savestate_menu_shortcut_load(int slot)
+{
+    char path[RTL_SAVE_PATH_MAX];
+    if (!slot_path(slot, path, sizeof(path))) {
+        fprintf(stderr, "*** Loading slot %d FAILED: save path too long\n", slot);
+        push_failed(slot, "load");
+        return -1;
+    }
+    if (!slot_exists(slot)) {
+        snes_osd_push_slot_empty(slot);
+        return 0;
+    }
+    printf("*** Loading slot %d: %s\n", slot, path);
+    RtlNoteStateLoadSource(slot);
+    if (!RtlLoadSnapshot(path)) {
+        push_failed(slot, "load");
+        return -1;
+    }
+    snes_osd_push_slot_loaded(slot);
+    return 1;
+}
+
 static void menu_submit(int save)
 {
     char path[RTL_SAVE_PATH_MAX];

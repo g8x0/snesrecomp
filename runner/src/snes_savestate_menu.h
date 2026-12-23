@@ -93,6 +93,15 @@ void snes_savestate_menu_note_slot_saved(int slot);
  * prior preview. Internal/rollback snapshots continue to use RtlSaveSnapshot. */
 int snes_savestate_menu_write_slot(int slot);
 
+/* Save or load a slot for a player's shortcut, outside the menu, and say on
+ * screen how it went: "Slot 01 saved" / "loaded" / "empty" / "save failed" /
+ * "load failed". For scripts and automatic saves use the silent
+ * snes_savestate_menu_write_slot() and RtlSaveLoad() instead.
+ * Save returns 1 when the file was written. Load returns 1 when loaded, 0 when
+ * the slot is empty (the machine was not touched) and -1 when it failed. */
+int snes_savestate_menu_shortcut_save(int slot);
+int snes_savestate_menu_shortcut_load(int slot);
+
 /* Center a 4:3 panel in physical display pixels. */
 void snes_savestate_menu_viewport(int width, int height,
                                  int *x, int *y, int *w, int *h);
