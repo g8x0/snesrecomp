@@ -449,6 +449,13 @@ static void dump_breadcrumbs_json(FILE *f) {
     hr_unlock();
 }
 
+void host_report_dump_log(FILE *f) {
+    dump_build_json(f);
+    dump_os_json(f);
+    dump_sdl_json(f);
+    dump_breadcrumbs_json(f);
+}
+
 void host_report_dump_json(FILE *f) {
     dump_build_json(f);
     dump_os_json(f);

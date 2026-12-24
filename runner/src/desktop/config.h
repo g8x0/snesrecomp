@@ -75,6 +75,8 @@ enum {
   /* In-game settings (snes_settings_menu.c), for a host that offers it
    * (SnesDesktopHostGame.settings_menu). Appended like the rest. */
   kKeys_SettingsMenu,
+  /* "Report a problem" (SnesDesktopHostGame.problem_report). */
+  kKeys_ReportProblem,
   kKeys_Total,
 };
 
@@ -168,6 +170,10 @@ typedef struct Config {
    * each frame's time goes, and the same numbers in the log at exit.
    * SNESRECOMP_FRAME_TIME_PANEL overrides. frame_times.h. */
   bool frame_time_panel;
+  /* [General] ProblemReports (default 1): for a host that offers problem
+   * reports, keep the last seconds of play in memory so a report can show
+   * them, and bind the key. docs/PROBLEM_REPORTS.md. */
+  bool problem_reports;
 
   // Boot straight to the game, skipping the GUI launcher, on subsequent runs.
   // Set from the launcher's dashboard checkbox. Force the launcher back with the
@@ -308,6 +314,7 @@ void ConfigUsePresentationDebugDefaults(void);
 void ConfigUseInGameLauncherDefaults(void);
 /* Escape opens the in-game settings (SnesDesktopHostGame.settings_menu). */
 void ConfigUseSettingsMenuDefaults(void);
+void ConfigUseProblemReportDefaults(void);
 void ParseConfigFile(const char *filename);
 /* [Graphics] FramePacing spellings: auto/timer/0, lock/1, vrr/2. Shared with
  * the SNESRECOMP_FRAME_PACING override. Returns false for anything else. */

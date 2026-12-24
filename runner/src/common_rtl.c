@@ -1420,6 +1420,10 @@ size_t RtlSaveSnapshotToMemory(void *data, size_t capacity) {
   return rtl_save_snapshot_memory(data, capacity, false, false);
 }
 
+size_t RtlSaveSnapshotFileBytes(void *data, size_t capacity) {
+  return rtl_save_snapshot_memory(data, capacity, true, false);
+}
+
 /* For a blob that never leaves the process: the guard envelope without its
  * CRC, loadable only by RtlLoadSnapshotFromMemoryLocal. */
 size_t RtlSaveSnapshotToMemoryLocal(void *data, size_t capacity) {

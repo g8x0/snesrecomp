@@ -79,6 +79,7 @@ doing anything. **Opt-in** means the port or the player turns it on.
 | Feature | Default | Guide |
 |---|---|---|
 | In-game settings menu over the frozen game, with pages, previews and the title's own rows | Opt-in per game | [Settings menu](docs/SETTINGS_MENU.md) |
+| "Report a problem": the player gets one zip that opens on your computer at the same moment | Opt-in per game | [Problem reports](docs/PROBLEM_REPORTS.md) |
 | RetroAchievements (casual mode) | Opt-in | [`snes_ra.h`](runner/src/achievements/snes_ra.h) |
 | Mouse in the game's menus, title panels, HUD layer and fonts | Opt-in per game | [Title UI hooks](docs/TITLE_UI_HOOKS.md) |
 | Loading a save state keeps the saves made in the game | Opt-in per game | [Title UI hooks](docs/TITLE_UI_HOOKS.md#keeping-in-game-saves-when-a-state-is-loaded) |

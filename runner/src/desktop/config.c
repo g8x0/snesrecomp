@@ -101,6 +101,11 @@ void ConfigUseInGameLauncherDefaults(void) {
 void ConfigUseSettingsMenuDefaults(void) {
   kDefaultKbdControls[kKeys_SettingsMenu] = _(SDLK_ESCAPE);
 }
+/* F9 collides with nothing in the table above; a key the file gives to
+ * something else stays with that. */
+void ConfigUseProblemReportDefaults(void) {
+  kDefaultKbdControls[kKeys_ReportProblem] = _(SDLK_F9);
+}
 void ConfigUsePresentationDebugDefaults(void) {
 #if SNESRECOMP_DEBUG_RINGS
   kDefaultKbdControls[kKeys_PresentationDebug] = C(SDLK_F5);
@@ -131,7 +136,7 @@ static const KeyNameId kKeyNameId[] = {
   S(SaveStateMenu), S(Rewind), S(Screenshot), S(OpenLauncher),
   S(ToggleVSync), S(ToggleFrameBlend), S(ToggleRunAhead),
   S(PresentationDebug), S(PresentationStepForward), S(PresentationStepBack),
-  S(SettingsMenu),
+  S(SettingsMenu), S(ReportProblem),
 };
 #undef S
 #undef M
@@ -558,6 +563,7 @@ static bool ParseVSync(const char *value, uint8 *result) {
 /* [Graphics] FramePacing, kSnesFramePacing_* in config.h. A config.ini that
  * never had the key stays without it unless the player changes it. */
 static bool s_frame_pacing_key;
+static bool s_problem_reports_key;
 /* [Graphics] ColorFilter / ColorFilterStrength: written back only once a
  * file has them or the player sets them, like FramePacing. */
 static bool s_color_filter_key, s_color_filter_strength_key;
@@ -856,6 +862,9 @@ static bool HandleIniConfig(int section, const char *key, char *value) {
       return ParseBool(value, &g_config.auto_frame_delay);
     } else if (StringEqualsNoCase(key, "FrameTimePanel")) {
       return ParseBool(value, &g_config.frame_time_panel);
+    } else if (StringEqualsNoCase(key, "ProblemReports")) {
+      s_problem_reports_key = true;
+      return ParseBool(value, &g_config.problem_reports);
     } else if (StringEqualsNoCase(key, "EnableSnes9xOracle")) {
       return ParseBool(value, &g_config.enable_snes9x_oracle);
     } else if (StringEqualsNoCase(key, "SkipLauncher")) {
@@ -1042,6 +1051,8 @@ void ParseConfigFile(const char *filename) {
   g_config.vsync = kSnesVSync_On;
   g_config.frame_pacing = kSnesFramePacing_Auto;
   s_frame_pacing_key = false;
+  s_problem_reports_key = false;
+  g_config.problem_reports = true;
   g_config.color_filter[0] = 0;
   g_config.color_filter_strength = 70;
   s_color_filter_key = s_color_filter_strength_key = false;
@@ -1295,6 +1306,7 @@ static const CfgKV core_kvs[] = {
     { "GamepadMap", "EnableGamepad2" },
     { "General",    "SkipLauncher" },
     { "General",    "DisplayPerfInTitle" },
+    { "General",    "ProblemReports" },
     { "GamepadMap", "GamepadDeadzone" },
     { "Netplay",    "PlayerName" },
     { "Graphics",   "FrameBlend" },
@@ -1394,6 +1406,10 @@ static int CfgBuildKVs(CfgKV *kvs) {
   CfgSet(kvs, N, "Graphics", "VSync", "%s",
          g_config.vsync == kSnesVSync_Adaptive ? "adaptive" :
          g_config.vsync == kSnesVSync_Off ? "0" : "1");
+  if (s_problem_reports_key || !g_config.problem_reports)
+    CfgSet(kvs, N, "General", "ProblemReports", "%d", g_config.problem_reports ? 1 : 0);
+  else
+    CfgSkip(kvs, N, "General", "ProblemReports");
   if (s_frame_pacing_key || g_config.frame_pacing != kSnesFramePacing_Auto)
     CfgSet(kvs, N, "Graphics", "FramePacing", "%s",
            FramePacingName(g_config.frame_pacing));

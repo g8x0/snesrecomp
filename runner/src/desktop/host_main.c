@@ -116,6 +116,8 @@ static void StandardReviewPresented(void);
 #include "snes_rewind.h"
 #include "snes_overlay_draw.h"
 #include "snes_overlay_panel.h"
+#include "problem_report.h"
+#include "snes_report_panel.h"
 #include "snes_hud.h"
 #include "snes_osd.h"
 #include "sram_autosave.h"
@@ -1567,6 +1569,7 @@ static void ConsoleReset(void) {
   host_report_breadcrumb("console reset");
   RtlReset(1);
   GameReset();
+  snes_report_break();
 }
 
 /* The renderer list (config.ini [Graphics] Renderer, the launcher's Renderer
@@ -2898,6 +2901,7 @@ static void NoteStateFrame(void) {
     }
     snes_savestate_menu_note_frame(frame, width, g_snes_height);
     snes_rewind_note_framebuffer(frame, width, g_snes_height);
+    snes_report_note_frame(frame, width, g_snes_height);
   }
   snes_rewind_note_frame();
   SnesRa_Frame();   /* real frames only: never called for run-ahead's speculative ones */
@@ -3722,6 +3726,8 @@ static uint32 OverlayFilterGuestInput(uint32 inputs) {
  * in the guest afterwards; and every controller event is handled exactly as
  * the main loop handles it. */
 static void PadPollerLatch(void);
+/* A panel is taking typed text (SnesOverlayPanel.handle_text). */
+static void (*g_panel_text)(const char *utf8);
 /* `mouse`: a title panel's mouse handler (motion, buttons, wheel); NULL
  * drops mouse events, as the host's own panels always have. */
 static void PumpOverlayEventsEx(bool *running, void (*key_down)(int key, int repeat),
@@ -3748,6 +3754,9 @@ static void PumpOverlayEventsEx(bool *running, void (*key_down)(int key, int rep
     case SDL_MOUSEWHEEL:
       if (mouse) mouse(&event);
       break;
+    case SDL_TEXTINPUT:
+      if (g_panel_text) g_panel_text(event.text.text);
+      break;
     default:
       break;
     }
@@ -3761,7 +3770,8 @@ static void PumpOverlayEventsEx(bool *running, void (*key_down)(int key, int rep
    * browser took Z for B while the game's B is the key labelled Y, and rewind
    * got no keyboard buttons at all. Only controls: slot/reset hotkeys must not
    * change the guest behind a modal panel. */
-  PollLocalControls(snesrecomp_sdl_get_keyboard_state());
+  if (g_panel_text) g_input_state = 0;   /* its keys are letters, not buttons */
+  else PollLocalControls(snesrecomp_sdl_get_keyboard_state());
 }
 static void PumpOverlayEvents(bool *running, void (*key_down)(int key, int repeat)) {
   PumpOverlayEventsEx(running, key_down, NULL);
@@ -4963,7 +4973,7 @@ static int TitlePanelKeepAudio(void) {
 static void TitlePanelKeyDown(int key, int repeat) {
   /* A key that is one of player 1's SNES buttons already reaches the panel
    * through the pad word. */
-  if (KeyIsPadControl(key)) return;
+  if (!g_panel_text && KeyIsPadControl(key)) return;
   const SnesOverlayPanel *p = snes_overlay_panel_current();
   if (p && p->handle_key) p->handle_key(key, repeat);
   else if (!repeat && (key == (int)SDLK_ESCAPE || key == (int)SDLK_BACKSPACE))
@@ -5049,7 +5059,10 @@ static void TitlePanelMouse(const SDL_Event *event) {
 static void TitlePanelScriptExtra(const PanelScriptExtra *extra) {
   const SnesOverlayPanel *p = snes_overlay_panel_current();
   if (!p) return;
-  if (extra->key && p->handle_key) p->handle_key(extra->key, 0);
+  if (p->handle_text && extra->key >= 32 && extra->key < 127) {
+    const char typed[2] = {(char)extra->key, 0};
+    p->handle_text(typed);
+  } else if (extra->key && p->handle_key) p->handle_key(extra->key, 0);
   else if (extra->key == (int)SDLK_ESCAPE) TitlePanelClose();
   if (!extra->click || !p->handle_mouse) return;
   SnesOverlayMouse m = { .event = kSnesOverlayMouse_Down, .inside = 1,
@@ -5066,6 +5079,15 @@ static void TitlePanelScriptExtra(const PanelScriptExtra *extra) {
   m.event = kSnesOverlayMouse_Up;
   m.buttons = 0;
   p->handle_mouse(&m);
+}
+
+/* Before the held buttons are masked from the guest: a key still down from
+ * typing is one of them again. */
+static void TitlePanelTextOff(void) {
+  if (!g_panel_text) return;
+  g_panel_text = NULL;
+  snesrecomp_sdl_text_input(g_window, false);
+  PollLocalControls(snesrecomp_sdl_get_keyboard_state());
 }
 
 static void RunTitlePanelLoop(bool *running) {
@@ -5085,6 +5107,10 @@ static void RunTitlePanelLoop(bool *running) {
   }
   g_panel_mouse_buttons = 0;
   g_panel_geom.valid = 0;
+  g_panel_text = p ? p->handle_text : NULL;
+#ifndef __ANDROID__   /* there the panel asks: the keyboard covers half of it */
+  if (g_panel_text) snesrecomp_sdl_text_input(g_window, true);
+#endif
   const ModalPanelLoop loop = {
     .is_open = snes_overlay_panel_is_up,
     .close = TitlePanelClose,
@@ -5096,6 +5122,7 @@ static void RunTitlePanelLoop(bool *running) {
     .dump = &g_panel_dump,
     .script_extra = TitlePanelScriptExtra,
     .script_left_open = "[panel] script finished with the panel open; closing it",
+    .modal_off = TitlePanelTextOff,
   };
   const ModalPanelRun run = RunModalPanelLoop(running, &loop);
   snes_overlay_panel_end();
@@ -5508,6 +5535,119 @@ static void SetActSaveStates(void *ud) {
   snes_settings_menu_close();
   g_savestate_menu_hotkey = 1;   /* the main loop opens the browser next */
 }
+/* ---- "Report a problem" (docs/PROBLEM_REPORTS.md) ---- */
+static int g_report_panel = -1;
+
+/* The log as text, by way of a file: host_report writes to one. */
+static char *ReportLogText(const char *dir) {
+  char path[1400];
+  char *text = NULL;
+  snprintf(path, sizeof(path), "%s/log.tmp", dir);
+  FILE *f = fopen(path, "w+b");
+  if (!f) return NULL;
+  host_report_dump_log(f);
+  const long n = ftell(f);
+  if (n > 0 && fseek(f, 0, SEEK_SET) == 0 && (text = (char *)malloc((size_t)n + 1)) != NULL)
+    text[fread(text, 1, (size_t)n, f)] = 0;
+  fclose(f);
+  remove(path);
+  return text;
+}
+
+static int ReportSave(const char *note, char *path, size_t cap) {
+#if defined(__aarch64__) || defined(_M_ARM64)
+  const char *arch = "arm64";
+#elif defined(__x86_64__) || defined(_M_X64)
+  const char *arch = "x64";
+#else
+  const char *arch = "32-bit";
+#endif
+  char dir[1300], system[96];
+  snprintf(dir, sizeof(dir), "%s/reports", snesrecomp_data_dir());
+  snprintf(system, sizeof(system), "%s %s, %s", SDL_GetPlatform(), arch,
+           g_config.output_method == kOutputMethod_OpenGL ? "OpenGL" :
+           g_config.output_method == kOutputMethod_SDLSoftware ? "SDL software" : "SDL");
+  snes_report_make_dir(dir);
+  char *log = ReportLogText(dir);
+  const SnesReportRequest request = {
+    .dir = dir, .game = g_game->display_name, .version = g_game->build_version,
+    .system = system, .note = note, .frame = g_present_frame,
+    .picture = g_frozen_w > 0 ? (const uint32_t *)g_frozen_frame : NULL,
+    .picture_w = g_frozen_w, .picture_h = g_frozen_h,
+    .settings_path = g_active_config_file, .log_text = log,
+    .extra = g_game->problem_report->extra,
+  };
+  const int ok = snes_report_write(&request, path, cap);
+  free(log);
+  host_report_breadcrumb("problem report %s", ok ? path : "could not be written");
+  return ok;
+}
+
+#ifdef __ANDROID__
+void snesrecomp_android_share(const char *path);
+static void ReportKeyboard(void) { snesrecomp_sdl_text_input(g_window, true); }
+#else
+/* The reports folder in the system's file manager. */
+static void ReportShowFolder(const char *path) {
+  char full[1300] = "", url[4000] = "file://";
+#ifdef _WIN32
+  if (!_fullpath(full, path, sizeof(full))) return;
+#else
+  char *real = realpath(path, NULL);
+  if (!real) return;
+  snprintf(full, sizeof(full), "%s", real);
+  free(real);
+#endif
+  size_t n = strlen(url), end = 0;
+  for (size_t i = 0; full[i]; i++) {
+    if (full[i] == '\\') full[i] = '/';
+    if (full[i] == '/') end = i;
+  }
+  if (full[0] != '/') url[n++] = '/';
+  for (size_t i = 0; i < end && n + 4 < sizeof(url); i++) {
+    const unsigned char c = (unsigned char)full[i];
+    if (isalnum(c) || strchr("/:._-~", c)) url[n++] = (char)c;
+    else n += (size_t)snprintf(url + n, 4, "%%%02X", c);
+  }
+  url[n] = 0;
+  SDL_OpenURL(url);
+}
+#endif
+
+static void SetActReport(void *ud) {
+  (void)ud;
+  snes_settings_menu_close();
+  snes_overlay_panel_open(g_report_panel);   /* the main loop opens it next */
+}
+static int SetReportsGet(void *ud) { (void)ud; return g_config.problem_reports; }
+static void SetReportsSet(void *ud, int v) {
+  (void)ud;
+  g_config.problem_reports = v != 0;
+  snes_report_enable(v);
+}
+
+static void ReportStart(void) {
+  if (!g_game->problem_report) return;
+  const SnesReportPanelHost host = {
+    .save = ReportSave, .send_to = g_game->problem_report->send_to,
+#ifdef __ANDROID__
+    .show = snesrecomp_android_share, .show_label = "Share", .keyboard = ReportKeyboard,
+#else
+    .show = ReportShowFolder, .show_label = "Open folder",
+#endif
+  };
+  g_report_panel = snes_report_panel_register(&host);
+  snes_report_enable(g_report_panel >= 0 && g_config.problem_reports);
+}
+
+/* The buttons of the frame about to run, for the report's replay. */
+static void ReportNoteInput(uint32 word) {
+  if (!snes_report_enabled()) return;
+  const uint16_t pads[SNES_REPORT_SEATS] = {
+    (uint16_t)(word & 0xFFF), (uint16_t)(word >> 12 & 0xFFF), RtlGetPadState(2), RtlGetPadState(3)};
+  snes_report_note_input(pads);
+}
+
 static void SetActReset(void *ud) { (void)ud; snes_settings_menu_close(); g_settings_reset = true; }
 static void SetActQuit(void *ud) { (void)ud; snes_settings_menu_close(); g_settings_quit = true; }
 
@@ -5640,6 +5780,17 @@ static void RegisterHostTailSettings(void) {
   it.help = "OPENS THE SAVE-STATE BROWSER.";
   snes_settings_menu_add(&it);
   memset(&it, 0, sizeof(it));
+  if (g_report_panel >= 0) {
+    it.kind = kSnesSetting_Action; it.label = "REPORT A PROBLEM"; it.action = SetActReport;
+    it.help = "SAVES ONE FILE THAT SHOWS WHAT WENT WRONG, FOR YOU TO SEND.";
+    snes_settings_menu_add(&it);
+    memset(&it, 0, sizeof(it));
+    it.kind = kSnesSetting_Toggle; it.label = "RECORD FOR REPORTS"; it.indent = 1;
+    it.get = SetReportsGet; it.set = SetReportsSet;
+    it.help = "KEEPS THE LAST SECONDS OF PLAY IN MEMORY FOR A REPORT. NOTHING IS EVER SENT BY ITSELF.";
+    snes_settings_menu_add(&it);
+    memset(&it, 0, sizeof(it));
+  }
   it.kind = kSnesSetting_Action; it.label = "RESET GAME"; it.action = SetActReset; it.confirm = 1;
   it.help = "RESTARTS FROM POWER-ON. PROGRESS SINCE YOUR LAST SAVE IS LOST.";
   snes_settings_menu_add(&it);
@@ -7823,6 +7974,7 @@ static int desktop_main(const SnesDesktopHostGame *game, int argc, char **argv) 
   ConfigUsePresentationDebugDefaults();
   if (game->in_game_launcher) ConfigUseInGameLauncherDefaults();
   if (game->settings_menu) ConfigUseSettingsMenuDefaults();
+  if (game->problem_report) ConfigUseProblemReportDefaults();
   ConfigSetOldRewindKey(game->old_rewind_key);
   /* Before parsing: default [GamepadMap] rows exist for each routed seat. */
   ConfigSetPadSeats(HostConfiguredSeats());
@@ -7887,10 +8039,11 @@ static int desktop_main(const SnesDesktopHostGame *game, int argc, char **argv) 
       { "Screenshot", kKeys_Screenshot }, { "DisplayPerf", kKeys_DisplayPerf },
       { "Pause", kKeys_Pause }, { "Reset", kKeys_Reset },
       { "OpenLauncher", kKeys_OpenLauncher }, { "SettingsMenu", kKeys_SettingsMenu },
+      { "ReportProblem", kKeys_ReportProblem },
     };
     static const SDL_Keycode kKeys[] = {
       SDLK_KP_PLUS, SDLK_KP_MINUS, SDLK_F11, SDLK_F12, SDLK_BACKSPACE, SDLK_f, SDLK_p, SDLK_EQUALS, SDLK_MINUS,
-      SDLK_F7, SDLK_F8, SDLK_r, SDLK_l, SDLK_ESCAPE,
+      SDLK_F7, SDLK_F8, SDLK_F9, SDLK_r, SDLK_l, SDLK_ESCAPE,
     };
     for (size_t i = 0; i < sizeof(kProbe) / sizeof(kProbe[0]); i++) {
       const char *bound = "(unbound among the probed keys)";
@@ -8431,6 +8584,7 @@ error_reading:;
   ApplyColorFilterConfig();
   if (game->settings_menu) RegisterHostSettings();
   if (game->on_machine_ready) game->on_machine_ready();
+  ReportStart();   /* after the title's panels, before the row that opens it */
   if (game->settings_menu) RegisterHostTailSettings();
 #if defined(SNES_HAS_LOBBY_CLIENT)
   if (g_netplay_pending) {
@@ -9139,6 +9293,7 @@ error_reading:;
         break;
       }
       if (admitted) {
+        snes_report_break();   /* a match cannot be replayed from one side */
         EndPadTap(); /* the admitted frame has sampled the pad */
         int burst = 0;
         for (;;) {
@@ -9504,6 +9659,8 @@ error_reading:;
     bool runahead_captured = false;
     {
       const uint32 word = lua_bridge_frame_start(inputs | GetActiveControllers() | debug_server_get_controller_active_mask());
+      if (prepare_frame) snes_report_break();
+      else ReportNoteInput(word);
       if (prepare_frame || FastForward() || !snes_runahead_run_frame(word))
         RtlRunFrame(word);
       else
@@ -10020,6 +10177,9 @@ static void HandleCommand(uint32 j, bool pressed) {
       break;
     case kKeys_SettingsMenu:
       g_settings_menu_hotkey = 1;
+      break;
+    case kKeys_ReportProblem:
+      snes_overlay_panel_open(g_report_panel);   /* -1: this title has none */
       break;
     case kKeys_Pause: g_paused = !g_paused; break;
     case kKeys_PauseDimmed:

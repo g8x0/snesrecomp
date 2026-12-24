@@ -115,6 +115,15 @@ typedef struct SnesHostObservation {
   const struct SnesHdGpuStats *hd_gpu;
 } SnesHostObservation;
 
+struct SnesReport;
+typedef struct SnesProblemReportTitle {
+  /* Finishes "Send this one file to ...": a name and a place, in plain
+   * words. NULL: "the person who made this version". */
+  const char *send_to;
+  /* Adds the title's own facts (snes_report_add_text, problem_report.h). */
+  void (*extra)(struct SnesReport *report);
+} SnesProblemReportTitle;
+
 typedef struct SnesDesktopHostGame {
   /* ── Identity ─────────────────────────────────────────────────────────── */
   const char *display_name;      /* "Super Metroid" (report header, launcher) */
@@ -489,6 +498,12 @@ typedef struct SnesDesktopHostGame {
   /* Nonzero: the settings menu offers SMOOTHING ([Graphics] LinearFiltering,
    * snesrecomp_desktop_set_smoothing). */
   int smoothing_supported;
+  /* Non-NULL: "Report a problem" (docs/PROBLEM_REPORTS.md). A row in the
+   * settings menu and [KeyMap] ReportProblem (default F9) write one zip with
+   * a save state, the last seconds of play and a note, for the player to
+   * send. The host keeps those seconds in memory while [General]
+   * ProblemReports is on, as it is by default. NULL costs nothing. */
+  const struct SnesProblemReportTitle *problem_report;
 } SnesDesktopHostGame;
 
 /* The whole program. Returns the process exit code. */

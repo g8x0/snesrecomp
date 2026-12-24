@@ -304,6 +304,8 @@ optional:
 | `close()` | once each time the panel leaves the screen, whatever closed it; and when an open request is refused | NULL: nothing. |
 | `poll_nav(pad, ms)` | every pump | player 1's word (`SNES_PAD_*`) and a millisecond tick, as `snes_settings_menu_poll_nav` gets them; edge-detect and repeat yourself (`SNES_OVL_REPEAT_DELAY` / `_RATE`). NULL: B closes. |
 | `handle_key(key, repeat)` | per key press | SDL keycode; keys that are player 1's pad buttons arrive only through `poll_nav`. NULL: Escape or Backspace closes. |
+| `begin()` | each time the panel comes on screen, before its first image | reset the page and selection here. |
+| `handle_text(utf8)` | typed text, while the panel is up | setting it makes the keyboard a typewriter: letters come here, every key also comes to `handle_key`, and none counts as a pad button. NULL: no text. |
 | `handle_mouse(m)` | per motion, button and wheel event over the window | `m->x`, `m->y` in panel pixels (valid when `m->inside`), `m->field_x/y` from `snesrecomp_desktop_pointer_to_field` (-1 over the bars), `button`, `buttons` held, `clicks`, `wheel_x/y` steps. NULL: mouse events are dropped, as the host's own panels drop them. |
 | `image(px, w, h)` | every pump | ARGB8888, straight alpha, `w` pixels a row. Authored at twice the logical field (512x448 over 256x224) it lands 1:1; any size is fitted and centred, like the settings menu. Return 0 to show only the frozen game this pump. |
 | `keep_audio()` | when it opens and every pump | the panel's `settings_menu_audio`: nonzero keeps the device running for host streams only (`mod_audio.h`), the guest's own audio stays frozen. NULL: the device pauses. |

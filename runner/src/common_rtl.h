@@ -434,6 +434,9 @@ bool RtlLoadSnapshotFromMemory(const void *data, size_t size);
  * title's envelope is written without its CRC, and only
  * RtlLoadSnapshotFromMemoryLocal accepts it. Files, peers and anything else
  * that crosses the process boundary use the pair above. */
+/* The bytes RtlSaveSnapshot writes to a file (MSU-1 music position included),
+ * for one that is packed into something else. RtlLoadSnapshot reads them. */
+size_t RtlSaveSnapshotFileBytes(void *data, size_t capacity);
 size_t RtlSaveSnapshotToMemoryLocal(void *data, size_t capacity);
 bool RtlLoadSnapshotFromMemoryLocal(const void *data, size_t size);
 /* True only while a rollback restore invokes the game's load callbacks.

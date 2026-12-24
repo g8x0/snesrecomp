@@ -52,6 +52,7 @@ void snes_overlay_panel_begin(int id) {
   if (id < 0 || id >= s_count) return;
   s_active = id;
   s_close_asked = 0;
+  if (s_panels[id].begin) s_panels[id].begin();
 }
 
 void snes_overlay_panel_refuse(int id) {
