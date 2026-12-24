@@ -1,6 +1,7 @@
 #ifndef SNES_REPORT_PANEL_H
 #define SNES_REPORT_PANEL_H
 
+#include <stddef.h>
 #include "snes_overlay_panel.h"
 
 #ifdef __cplusplus

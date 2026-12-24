@@ -1,6 +1,9 @@
 /* The report recorder, its zip and the "Report a problem" panel, without a
  * game: the machine's state is a counter. argv[1]: a folder to write into.
  * tests/v2/test_open_report.py reads the zip it leaves with zipfile. */
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L   /* setenv */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
