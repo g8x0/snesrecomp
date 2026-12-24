@@ -240,10 +240,13 @@ static int image(const uint32_t **px, int *w, int *h) {
         char t[400];
         for (const char *c = s.path; *c; c++) if (*c == '/' || *c == '\\') leaf = c + 1;
         text(PAD, 10, "Report saved", kText);
-        int y = wrapped(PAD, 48, W - 2 * PAD, leaf, kPath, 3) + 12;
+#ifndef __ANDROID__   /* where the file is; on a phone it goes to Downloads */
+        leaf = s.path;
+#endif
+        int y = wrapped(PAD, 42, W - 2 * PAD, leaf, kPath, 4) + 8;
         snprintf(t, sizeof t, "Send this one file to %.160s.",
                  s_host.send_to && *s_host.send_to ? s_host.send_to : "the person who made this version");
-        y = wrapped(PAD, y, W - 2 * PAD, t, kText, 5) + 12;
+        y = wrapped(PAD, y, W - 2 * PAD, t, kText, 5) + 8;
         snprintf(t, sizeof t, "It holds a save state and pictures of the game, but not your ROM, "
                  "your name or your folders. %.240s", s_host.note && *s_host.note ? s_host.note :
                  "Send it privately: please do not post it where everyone can download it.");
@@ -251,7 +254,7 @@ static int image(const uint32_t **px, int *w, int *h) {
     } else {
         text(PAD, 10, "Report not saved", kText);
         wrapped(PAD, 48, W - 2 * PAD, "The file could not be written. "
-                "Is the disk full, or the game's folder read-only?", kText, 6);
+                "Is the disk full, the game's folder read-only, or its path very long?", kText, 6);
     }
     for (int i = 0; i < s.count; i++) {
         const Item *it = &s.item[i];

@@ -4875,7 +4875,7 @@ static int SettingsMenuKeepAudio(void) {
 static void SettingsMenuPersist(void) {
   if (snes_settings_menu_take_dirty()) {
     g_config_dirty = true;
-    if (g_active_config_file) WriteConfigFile(g_active_config_file);
+    WriteConfigFile(g_active_config_file);
   }
 }
 
@@ -5109,7 +5109,12 @@ static void RunTitlePanelLoop(bool *running) {
   g_panel_geom.valid = 0;
   g_panel_text = p ? p->handle_text : NULL;
 #ifndef __ANDROID__   /* there the panel asks: the keyboard covers half of it */
-  if (g_panel_text) snesrecomp_sdl_text_input(g_window, true);
+  if (g_panel_text) {
+    /* For a real keyboard. The system's own on-screen one (a Steam Deck's)
+     * would cover a panel nobody asked it to. */
+    SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
+    snesrecomp_sdl_text_input(g_window, true);
+  }
 #endif
   const ModalPanelLoop loop = {
     .is_open = snes_overlay_panel_is_up,
@@ -5563,18 +5568,27 @@ static int ReportSave(const char *note, char *path, size_t cap) {
   const char *arch = "32-bit";
 #endif
   char dir[1300], system[96];
-  snprintf(dir, sizeof(dir), "%s/reports", snesrecomp_data_dir());
+  /* Beside config.ini and the saves: the current directory, wherever start-up
+   * anchored it. In full, for the share sheet and the folder button. */
+#ifdef _WIN32
+  if (!_fullpath(dir, "reports", sizeof(dir))) return 0;
+#else
+  if (!getcwd(dir, sizeof(dir) - sizeof("/reports"))) return 0;
+  strcat(dir, "/reports");
+#endif
   snprintf(system, sizeof(system), "%s %s, %s", SDL_GetPlatform(), arch,
            g_config.output_method == kOutputMethod_OpenGL ? "OpenGL" :
            g_config.output_method == kOutputMethod_SDLSoftware ? "SDL software" : "SDL");
   snes_report_make_dir(dir);
   char *log = ReportLogText(dir);
+  /* A setting changed this session belongs in the report. */
+  if (g_config_dirty) WriteConfigFile(g_active_config_file);
   const SnesReportRequest request = {
     .dir = dir, .game = g_game->display_name, .version = g_game->build_version,
     .system = system, .note = note, .frame = g_present_frame,
     .picture = g_frozen_w > 0 ? (const uint32_t *)g_frozen_frame : NULL,
     .picture_w = g_frozen_w, .picture_h = g_frozen_h,
-    .settings_path = g_active_config_file, .log_text = log,
+    .settings_path = snesrecomp_desktop_config_path(), .log_text = log,
     .extra = g_game->problem_report->extra,
   };
   const int ok = snes_report_write(&request, path, cap);
@@ -7951,7 +7965,7 @@ static int desktop_main(const SnesDesktopHostGame *game, int argc, char **argv) 
       EnsureConfigIniNextToExe(program_path);
     }
     SeedFromInstall("keybinds.ini");
-    host_report_breadcrumb("config dir anchored: %s (--data-dir)", args.data_dir);
+    host_report_breadcrumb("config dir anchored: \"%s\" (--data-dir)", args.data_dir);
   } else if (!config_file) {
     /* Anchor cwd to the binary's own directory FIRST. This is what makes an
      * AppImage work: host_paths.c prefers $APPIMAGE over /proc/self/exe, so
@@ -7966,7 +7980,7 @@ static int desktop_main(const SnesDesktopHostGame *game, int argc, char **argv) 
     EnsureConfigIniNextToExe(program_path);
     {
       char cwdbuf[1024];
-      host_report_breadcrumb("config dir anchored: %s (exe-dir anchor: %s)",
+      host_report_breadcrumb("config dir anchored: \"%s\" (exe-dir anchor: %s)",
                              getcwd(cwdbuf, sizeof(cwdbuf)) ? cwdbuf : "(unknown)",
                              anchored ? "ok" : "declined");
     }
@@ -8831,6 +8845,7 @@ error_reading:;
     if (loaded) GameReset();
     host_report_breadcrumb("load state %s: %s", loaded ? "loaded" : "FAILED to load",
                            args.load_state);
+    if (!loaded) snes_osd_push("The save state could not be loaded", 8000);
     if (!loaded && capture_mode) {
       HeadlessCapture_Finish();
       return 3;
@@ -9221,7 +9236,7 @@ error_reading:;
       continue;
     }
     if (g_paused && !prepare_frame && !g_savestate_menu_hotkey && !g_state_menu_pad_hotkey && !g_rewind_hotkey &&
-        !g_open_launcher_hotkey && !g_settings_menu_hotkey) {
+        !g_open_launcher_hotkey && !g_settings_menu_hotkey && !snes_overlay_panel_pending()) {
       SnesRa_Idle();
       g_present_alpha = 1;
       DrawPpuFrameWithPerf();

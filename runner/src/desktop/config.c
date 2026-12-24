@@ -1406,22 +1406,27 @@ static int CfgBuildKVs(CfgKV *kvs) {
   CfgSet(kvs, N, "Graphics", "VSync", "%s",
          g_config.vsync == kSnesVSync_Adaptive ? "adaptive" :
          g_config.vsync == kSnesVSync_Off ? "0" : "1");
-  if (s_problem_reports_key || !g_config.problem_reports)
+  /* Once written, a key is in the file: a change back must be written too. */
+  if (!g_config.problem_reports) s_problem_reports_key = true;
+  if (g_config.frame_pacing != kSnesFramePacing_Auto) s_frame_pacing_key = true;
+  if (g_config.color_filter[0] && !StringEqualsNoCase(g_config.color_filter, "none"))
+    s_color_filter_key = true;
+  if (g_config.color_filter_strength != 70) s_color_filter_strength_key = true;
+  if (s_problem_reports_key)
     CfgSet(kvs, N, "General", "ProblemReports", "%d", g_config.problem_reports ? 1 : 0);
   else
     CfgSkip(kvs, N, "General", "ProblemReports");
-  if (s_frame_pacing_key || g_config.frame_pacing != kSnesFramePacing_Auto)
+  if (s_frame_pacing_key)
     CfgSet(kvs, N, "Graphics", "FramePacing", "%s",
            FramePacingName(g_config.frame_pacing));
   else
     CfgSkip(kvs, N, "Graphics", "FramePacing");
-  if (s_color_filter_key || (g_config.color_filter[0] &&
-                             !StringEqualsNoCase(g_config.color_filter, "none")))
+  if (s_color_filter_key)
     CfgSet(kvs, N, "Graphics", "ColorFilter", "%s",
            g_config.color_filter[0] ? g_config.color_filter : "none");
   else
     CfgSkip(kvs, N, "Graphics", "ColorFilter");
-  if (s_color_filter_strength_key || g_config.color_filter_strength != 70)
+  if (s_color_filter_strength_key)
     CfgSet(kvs, N, "Graphics", "ColorFilterStrength", "%d",
            g_config.color_filter_strength);
   else

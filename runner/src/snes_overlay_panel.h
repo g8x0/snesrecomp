@@ -109,6 +109,8 @@ void snes_overlay_panel_open(int id);
 void snes_overlay_panel_close(int id);
 /* The id of the panel on screen, or -1. */
 int snes_overlay_panel_active(void);
+/* A panel was asked for and is not open yet: a paused host must go on to it. */
+int snes_overlay_panel_pending(void);
 
 /* ---- host side (desktop host_main.c, tests) ---------------------------- */
 

@@ -732,6 +732,23 @@ static void test_state_keys(void) {
         FindCmdForGamepadButton(kGamepadBtn_R1, back) != kKeys_Save + 4, "a pad button loads slot 5");
 }
 
+/* A file without these keys, switched off and back on before a restart: the
+ * second write must undo the first. */
+static void test_off_then_on_in_one_session(void) {
+  ConfigReloadGamepadMap(NULL);   /* each parse adds to the map; a run has one */
+  remove(kPath);
+  ParseConfigFile(kPath);
+  g_config.problem_reports = false;
+  g_config.color_filter_strength = 30;
+  WriteConfigFile(kPath);
+  g_config.problem_reports = true;
+  g_config.color_filter_strength = 70;
+  WriteConfigFile(kPath);
+  ParseConfigFile(kPath);
+  CHECK(g_config.problem_reports, "problem reports stayed off after off, then on");
+  CHECK(g_config.color_filter_strength == 70, "colour filter strength kept its first change");
+}
+
 int main(void) {
   test_guid_preference_roundtrip();
   ConfigEnableInputActions(1);
@@ -752,6 +769,7 @@ int main(void) {
   test_vsync_tristate();
   test_frame_pacing();
   test_written_from_nothing();
+  test_off_then_on_in_one_session();
   test_video_settings_roundtrip();
   test_multitap_seats_roundtrip();
   test_pad_state_shortcuts();

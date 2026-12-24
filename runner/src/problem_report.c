@@ -338,6 +338,17 @@ static char *replace_all(char *text, const char *find, const char *with, int who
 }
 
 static int slash(int c) { return c == '/' || c == '\\'; }
+/* Does `e` (n characters) end a file name? Only endings we know: a folder may
+ * be called "john.q smith". */
+static int known_ending(const char *e, size_t n) {
+    static const char *const ends[] = {"ini", "cfg", "txt", "log", "json", "toml", "xml", "sfc", "smc", "zip", "7z",
+        "sav", "srm", "state", "bak", "dat", "bin", "png", "bmp", "exe", "dll", "so", "dylib", "app", "appimage",
+        "apk", "glsl", "glslp", "slang", "slangp", "msu", "pcm", "wav", "ogg", "flac", "bps", "ips", "lua",
+        "snesmod", "c", "h", "py", "cmd", "sh"};
+    for (size_t i = 0; i < sizeof ends / sizeof *ends; i++)
+        if (strlen(ends[i]) == n && same_ci(e, ends[i], n)) return 1;
+    return 0;
+}
 /* The length of an absolute path starting at `p`, or 0. `prev`: the
  * character before it. */
 static size_t path_length(const char *p, int prev) {
@@ -345,15 +356,18 @@ static size_t path_length(const char *p, int prev) {
     const int start = !prev || strchr(" \t\r\n\"'=([,", prev);
     const int unc = start && p[0] == '\\' && p[1] == '\\';
     const int root = start && p[0] == '/' && (isalnum((unsigned char)p[1]) || strchr("._", p[1])) && p[1];
-    if (!drive && !unc && !root) return 0;
+    const int home = start && p[0] == '~' && slash(p[1]);
+    const int url = !strncmp(p, "file://", 7);
+    if (!drive && !unc && !root && !home && !url) return 0;
     size_t n = drive ? 3 : 2;
+    if (url) n = p[7] == '/' && isalpha((unsigned char)p[8]) && p[9] == ':' ? 10 : 7;
     int slashes = 1;
     size_t dot = 0;                      /* where a file's extension may start */
     for (; p[n] && !strchr("\"\r\n:<>|*?", p[n]); n++) {
         if (slash(p[n])) { slashes++; dot = 0; }
         else if (p[n] == '.') dot = n + 1;
         else if (!isalnum((unsigned char)p[n])) {
-            if (dot && n > dot && n - dot <= 5) break;   /* "name.ext": it ends here */
+            if (dot && known_ending(p + dot, n - dot)) break;   /* "name.ext": it ends here */
             dot = 0;
         }
     }
@@ -374,19 +388,65 @@ static size_t address_length(const char *p, int prev) {
     return isalnum((unsigned char)p[n]) || (p[n] == '.' && isdigit((unsigned char)p[n + 1])) ? 0 : n;
 }
 
+/* The length of an IPv6 address at `p`, or 0. A time (21:32:46) is not one. */
+static size_t address6_length(const char *p, int prev) {
+    if (isalnum((unsigned char)prev) || prev == ':') return 0;
+    size_t n = 0;
+    int colons = 0, pair = 0, digits = 0;
+    for (; isxdigit((unsigned char)p[n]) || p[n] == ':'; n++)
+        if (p[n] == ':') { colons++; pair |= p[n + 1] == ':'; }
+        else digits++;
+    return !isalnum((unsigned char)p[n]) && (pair ? digits >= 4 : colons == 7) ? n : 0;
+}
+/* The length of a mail address at `p`, or 0. */
+static size_t mail_length(const char *p, int prev) {
+    const char *const more = "._%+-";
+    if (isalnum((unsigned char)prev) || (prev && strchr(more, prev))) return 0;
+    size_t n = 0;
+    while (isalnum((unsigned char)p[n]) || (p[n] && strchr(more, p[n]))) n++;
+    if (!n || p[n++] != '@') return 0;
+    const size_t host = n;
+    int dots = 0;
+    for (; isalnum((unsigned char)p[n]) || p[n] == '-' || (p[n] == '.' && isalnum((unsigned char)p[n + 1])); n++)
+        dots += p[n] == '.';
+    return n > host && dots ? n : 0;
+}
+/* The host names the sound outputs in its log, and a headset is often called
+ * after its owner. The length up to the name at `p`, or 0. */
+static size_t device_label(const char *p) {
+    if (!strncmp(p, "audio output device=", 20)) return 20;
+    if (strncmp(p, "audio output[", 13)) return 0;
+    const char *e = strstr(p, "]: ");
+    return e && e - p < 20 ? (size_t)(e - p) + 3 : 0;
+}
+
 char *snes_report_clean_text(const char *text) {
     Buf o = {0};
     for (const char *p = text; *p;) {
-        size_t n = address_length(p, p > text ? p[-1] : 0);
+        const int prev = p > text ? p[-1] : 0;
+        size_t n = device_label(p);
+        if (n) {
+            put(&o, p, n);
+            put_str(&o, "<device>");
+            const char *end = p + n + strcspn(p + n, "\r\n");
+            const char *rate = n == 20 ? strstr(p, " rate=") : NULL;
+            p = rate && rate < end ? rate : end;
+            continue;
+        }
+        n = address_length(p, prev);
+        if (!n) n = address6_length(p, prev);
         if (n) { put_str(&o, "<address>"); p += n; continue; }
-        n = path_length(p, p > text ? p[-1] : 0);
+        n = mail_length(p, prev);
+        if (n) { put_str(&o, "<mail>"); p += n; continue; }
+        n = path_length(p, prev);
         if (!n) { put(&o, p++, 1); continue; }
         /* A path becomes its file name; a folder's own name goes too. What
          * follows the last slash may be the rest of a sentence: keep it. */
         size_t leaf = n;
         while (leaf && !slash(p[leaf - 1])) leaf--;
         size_t word = leaf;
-        while (word < n && !isspace((unsigned char)p[word])) word++;
+        /* In quotes, all of it is the name. */
+        while (word < n && (!isspace((unsigned char)p[word]) || (prev == '"' && p[n] == '"'))) word++;
         put_str(&o, "<folder>");
         if (memchr(p + leaf, '.', word - leaf)) { put_str(&o, "/"); word = leaf; }
         put(&o, p + word, n - word);
@@ -420,7 +480,7 @@ static int plain_value(const char *v) {
 static int private_setting(const char *key, const char *v) {
     static const char *const keys[] = {"name", "user", "token", "pass", "secret", "guid", "mail",
         "account", "login", "path", "rom", "folder", "directory", "file", "host", "server",
-        "address", "url", "room", "code", "serial"};
+        "address", "url", "room", "code", "serial", "apikey", "api_key"};
     if (plain_value(v)) return 0;
     for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) if (contains_ci(key, keys[i])) return 1;
     return *v == '/' || *v == '\\' || *v == '~' || strstr(v, ":\\") || strstr(v, ":/") ||
@@ -441,6 +501,9 @@ char *snes_report_clean_settings(const char *ini) {
             line[n] = 0;
             char *eq = strchr(line, '=');
             if (*line == '[') {
+                /* [Controller.<id>]: the id is the player's own. */
+                char *dot = strchr(line, '.');
+                if (dot) strcpy(dot, sizeof line - (size_t)(dot - line) > 10 ? ".removed]" : "]");
                 put_str(&o, line); put_str(&o, "\n");
             } else if (eq) {
                 char *v = eq + 1, *k = eq;

@@ -35,6 +35,7 @@ void snes_overlay_panel_close(int id) {
 }
 
 int snes_overlay_panel_active(void) { return s_active; }
+int snes_overlay_panel_pending(void) { return s_pending >= 0 && s_active < 0; }
 
 int snes_overlay_panel_take_request(void) {
   if (s_active >= 0) return -1;

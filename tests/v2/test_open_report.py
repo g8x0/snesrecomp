@@ -66,6 +66,24 @@ def test_report_reads_back(report):
         assert lines == ["100 1:A", "110 1:-", "1100 4:Y"]
 
 
+def test_rom_is_taken_from_the_callers_folder(report, tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "g").mkdir()
+    (tmp_path / "g/g.exe").write_bytes(b"")
+    monkeypatch.setattr(open_report.subprocess, "run",
+                        lambda cmd, **k: seen.append(cmd) or subprocess.CompletedProcess(cmd, 0))
+    monkeypatch.setattr(sys, "argv", ["x", str(report), "--game", "g/g.exe", "--rom", "x.sfc", "--to", "out"])
+    assert open_report.main() == 0
+    assert seen[0][seen[0].index("--rom") + 1] == str(tmp_path / "x.sfc")
+
+
+def test_check_never_uses_the_players_renderer():
+    text = open_report.settings("[Graphics]\nRenderer = opengl\nShader = //pc/s\nSkin = \\\\pc\\s\nVSync = 1\n",
+                                open_report.HIDDEN)
+    assert "opengl" not in text and "pc" not in text and "VSync = 1" in text
+
+
 def test_unpack_refuses_what_a_report_never_holds(report, tmp_path):
     folder = tmp_path / "in"
     assert open_report.unpack(report, folder)["game"] == "Test Game: Two"
