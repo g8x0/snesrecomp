@@ -55,8 +55,9 @@ A match over the network cannot be reported from inside it.
 | `game/...` | what the game's `extra` added |
 
 Never the ROM. The states do hold a copy of the game's memory, so ask for
-reports by private message, not as a public attachment. Nothing is sent by the
-game: the player sends the file.
+reports by private message, not as a public attachment. The last screen tells
+the player so; `.note` puts another sentence there for a title that takes them
+some other way. Nothing is sent by the game: the player sends the file.
 
 The log and settings are cleaned by rule, so a detail nobody thought of could
 still be in them. The note is the player's own words, unchanged.

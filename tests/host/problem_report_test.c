@@ -151,6 +151,18 @@ int main(int argc, char **argv) {
     }
     CHECK(old == 9);
     CHECK((f = fopen(path, "rb"))); fclose(f);    /* not our name: left alone */
+    /* a title's own last sentence, at a length that fills the page */
+    SnesReportPanelHost own = host;
+    own.note = "Attach it to a new issue on the GitHub page. Anyone can download it there, and it holds "
+               "a save state: send it by private message if you would rather not share that.";
+    const int id2 = snes_report_panel_register(&own);
+    snes_overlay_panel_begin(id2);
+    p = snes_overlay_panel_current();
+    p->handle_key(13, 0);
+    shot(p, "own-saving");
+    p->poll_nav(0, 0);
+    shot(p, "own");
+    snes_overlay_panel_end();
     snes_report_enable(0);
     CHECK(!save("off", path, 0));
     puts("problem report: ok");

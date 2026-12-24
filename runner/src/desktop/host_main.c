@@ -5630,6 +5630,7 @@ static void ReportStart(void) {
   if (!g_game->problem_report) return;
   const SnesReportPanelHost host = {
     .save = ReportSave, .send_to = g_game->problem_report->send_to,
+    .note = g_game->problem_report->note,
 #ifdef __ANDROID__
     .show = snesrecomp_android_share, .show_label = "Share", .keyboard = ReportKeyboard,
 #else

@@ -244,10 +244,10 @@ static int image(const uint32_t **px, int *w, int *h) {
         snprintf(t, sizeof t, "Send this one file to %.160s.",
                  s_host.send_to && *s_host.send_to ? s_host.send_to : "the person who made this version");
         y = wrapped(PAD, y, W - 2 * PAD, t, kText, 5) + 12;
-        wrapped(PAD, y, W - 2 * PAD,
-                "It holds a save state and pictures of the game, but not your ROM, "
-                "your name or your folders. Send it privately: please do not post it "
-                "where everyone can download it.", kDim, 8);
+        snprintf(t, sizeof t, "It holds a save state and pictures of the game, but not your ROM, "
+                 "your name or your folders. %.240s", s_host.note && *s_host.note ? s_host.note :
+                 "Send it privately: please do not post it where everyone can download it.");
+        wrapped(PAD, y, W - 2 * PAD, t, kDim, 10);
     } else {
         text(PAD, 10, "Report not saved", kText);
         wrapped(PAD, 48, W - 2 * PAD, "The file could not be written. "

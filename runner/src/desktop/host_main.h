@@ -122,6 +122,10 @@ typedef struct SnesProblemReportTitle {
   const char *send_to;
   /* Adds the title's own facts (snes_report_add_text, problem_report.h). */
   void (*extra)(struct SnesReport *report);
+  /* Replaces the last sentence of the "Report saved" page, which asks for
+   * the file to be sent privately. Up to about 200 characters. NULL keeps
+   * it. What the zip holds is always said before it. */
+  const char *note;
 } SnesProblemReportTitle;
 
 typedef struct SnesDesktopHostGame {

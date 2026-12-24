@@ -20,6 +20,7 @@ typedef struct SnesReportPanelHost {
     /* Bring up the phone's own keyboard. NULL: no such button. */
     void (*keyboard)(void);
     const char *send_to;     /* "Send it to ..."; NULL: the port's author */
+    const char *note;        /* the page's last sentence; NULL: send it privately */
 } SnesReportPanelHost;
 
 /* Registers the panel and returns its id (snes_overlay_panel_open), or -1. */
