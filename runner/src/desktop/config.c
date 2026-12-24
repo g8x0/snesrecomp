@@ -880,7 +880,7 @@ static int s_binding_count;
 typedef struct BindingText {
   char *text;
   unsigned char value[sizeof(double)];
-  bool warned;
+  bool plain, reported; /* saved as a plain number; said so */
 } BindingText;
 static BindingText *s_binding_text; /* s_binding_count of them */
 void ConfigSetBindings(const SnesConfigBinding *bindings, int count) {
@@ -966,11 +966,7 @@ static int FormatExtraConfig(int i,char *out,size_t capacity) {
       n=snprintf(out,capacity,"%s",s_binding_text[i].text);
       return n>=0 && (size_t)n<capacity;
     }
-    if (!s_binding_text[i].warned) {
-      s_binding_text[i].warned=true;
-      fprintf(stderr,"[config] [%s] %s has a parse but no format: saved as a plain number\n",
-              b->section,b->key);
-    }
+    s_binding_text[i].plain=true;
   }
   switch (b->type) {
     case SNES_CONFIG_BOOL: n=snprintf(out,capacity,"%d",*(const bool *)b->data); break;
@@ -983,6 +979,20 @@ static int FormatExtraConfig(int i,char *out,size_t capacity) {
     default: return 0;
   }
   return n>=0 && (size_t)n<capacity;
+}
+
+/* One line for all of them: a title may have dozens, and mean it. */
+static void ReportPlainNumbers(void) {
+  int count=0,first=0;
+  for (int i=0;i<s_binding_count;++i) {
+    BindingText *t=&s_binding_text[i];
+    if (!t->plain || t->reported) continue;
+    t->reported=true;
+    if (!count++) first=i;
+  }
+  if (count)
+    fprintf(stderr,"[config] %d setting(s) with a parse but no format saved as plain numbers"
+            " (first: [%s] %s)\n",count,s_bindings[first].section,s_bindings[first].key);
 }
 
 static bool ParseOneConfigFile(const char *filename, int depth) {
@@ -1349,6 +1359,7 @@ static int CfgBuildKVs(CfgKV *kvs) {
     if (!FormatExtraConfig(i,kv->val,sizeof(kv->val)))
       Die("Unable to save an extra configuration setting");
   }
+  ReportPlainNumbers();
   CfgSet(kvs, N, "Graphics", "Mode7Enabled", "%d", g_config.mode7.enabled);
   CfgSet(kvs, N, "Graphics", "Mode7Scale", "%u", g_config.mode7.scale);
   CfgSet(kvs, N, "Graphics", "Mode7Supersample", "%u", g_config.mode7.supersample);

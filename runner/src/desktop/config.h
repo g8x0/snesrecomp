@@ -419,7 +419,7 @@ typedef struct SnesConfigBinding {
   int (*parse)(void *data, const char *value);
   /* Give a parse its format too. Without one the writer keeps the text parse
    * last took while the value is unchanged, then falls back to a plain number
-   * (with a warning), which parse must be able to read. */
+   * (one line on stderr says so), which parse must be able to read. */
   int (*format)(const void *data, char *out, size_t capacity);
 } SnesConfigBinding;
 void ConfigSetBindings(const SnesConfigBinding *bindings, int count);
