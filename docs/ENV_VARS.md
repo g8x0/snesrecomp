@@ -2829,9 +2829,9 @@ TEMP, then TMPDIR: base for \<tmp>/\<game folder>/logs when the executable's log
 
 USERNAME, USER: the player's account name, replaced by \<user> in a problem report.
 
-- Description from: comment above the read, [runner/src/problem_report.c:382](../runner/src/problem_report.c#L382)
+- Description from: comment above the read, [runner/src/problem_report.c:398](../runner/src/problem_report.c#L398)
 - Read as: `const char *users[2] = {getenv("USERNAME"), getenv("USER")};`
-- Read at: [runner/src/problem_report.c:383](../runner/src/problem_report.c#L383)
+- Read at: [runner/src/problem_report.c:399](../runner/src/problem_report.c#L399)
 - Set at: [tests/host/problem_report_test.c:76](../tests/host/problem_report_test.c#L76)
 - Mentioned in: [docs/MOD_PACKAGES.md](../docs/MOD_PACKAGES.md)
 
@@ -2839,9 +2839,9 @@ USERNAME, USER: the player's account name, replaced by \<user> in a problem repo
 
 USERNAME, USER: the player's account name, replaced by \<user> in a problem report.
 
-- Description from: comment above the read, [runner/src/problem_report.c:382](../runner/src/problem_report.c#L382)
+- Description from: comment above the read, [runner/src/problem_report.c:398](../runner/src/problem_report.c#L398)
 - Read as: `const char *users[2] = {getenv("USERNAME"), getenv("USER")};`
-- Read at: [runner/src/problem_report.c:383](../runner/src/problem_report.c#L383)
+- Read at: [runner/src/problem_report.c:399](../runner/src/problem_report.c#L399)
 - Set at: [tests/host/problem_report_test.c:74](../tests/host/problem_report_test.c#L74)
 
 ### `XDG_STATE_HOME`

@@ -80,6 +80,10 @@ int main(int argc, char **argv) {
        "open <folder>/cfg.ini failed; <user>'s x86/64");
     eq(snes_report_clean_text("{\"m\": \"D:\\\\Games\\\\Fun\", \"p\": \"/home/bob/.local/a.so\"} see https://a.b/c"),
        "{\"m\": \"<folder>\", \"p\": \"<folder>/a.so\"} see https://a.b/c");
+    eq(snes_report_clean_text("peer 203.0.113.77:7777, Windows 10.0.26200.1, v1.2.3.4.5, 0.5, 1.0"),
+       "peer <address>:7777, Windows 10.0.26200.1, v1.2.3.4.5, 0.5, 1.0");
+    eq(snes_report_clean_settings("[N]\nServer = 203.0.113.77\nLan=10.0.0.5"),
+       "[N]\nServer = <address>\nLan = <address>\n");
     eq(snes_report_clean_settings("# mine\r\n[Netplay]\r\nPlayerName = Bob\r\nPort=7777\r\n[A]\r\n"
            "GbaRom=C:\\x\\y.gba\r\nShader = off\r\nGuidP1 = 0300abcdef1234567890\r\nSkin = ../up\r\nmail = a\r\n"
            "SourceP1 = 1\r\nContact = a@b.c\r\nUserId = 123456789012"),

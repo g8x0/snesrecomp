@@ -360,10 +360,26 @@ static size_t path_length(const char *p, int prev) {
     return root && slashes < 2 ? 0 : n;
 }
 
+/* The length of an IPv4 address at `p`, or 0: four numbers of up to three
+ * digits (so not a system version such as 10.0.26200.1). */
+static size_t address_length(const char *p, int prev) {
+    if (isalnum((unsigned char)prev) || prev == '.') return 0;
+    size_t n = 0;
+    for (int part = 0; part < 4; part++) {
+        if (part && p[n++] != '.') return 0;
+        int digits = 0;
+        while (isdigit((unsigned char)p[n])) { n++; digits++; }
+        if (digits < 1 || digits > 3) return 0;
+    }
+    return isalnum((unsigned char)p[n]) || (p[n] == '.' && isdigit((unsigned char)p[n + 1])) ? 0 : n;
+}
+
 char *snes_report_clean_text(const char *text) {
     Buf o = {0};
     for (const char *p = text; *p;) {
-        size_t n = path_length(p, p > text ? p[-1] : 0);
+        size_t n = address_length(p, p > text ? p[-1] : 0);
+        if (n) { put_str(&o, "<address>"); p += n; continue; }
+        n = path_length(p, p > text ? p[-1] : 0);
         if (!n) { put(&o, p++, 1); continue; }
         /* A path becomes its file name; a folder's own name goes too. What
          * follows the last slash may be the rest of a sentence: keep it. */

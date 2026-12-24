@@ -51,7 +51,7 @@ A match over the network cannot be reported from inside it.
 | `before.sav`, `inputs.txt` | 15 to 30 seconds earlier, and every button since |
 | `clip/f000.png` ... | up to the last 3 seconds, every second frame |
 | `settings.txt` | `config.ini` without names, paths, tokens or controller ids |
-| `log.txt` | the host's log, with folders and the user name removed |
+| `log.txt` | the host's log, with folders, the user name and IPv4 addresses removed |
 | `game/...` | what the game's `extra` added |
 
 Never the ROM. The states do hold a copy of the game's memory, so ask for
