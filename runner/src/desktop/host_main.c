@@ -10612,8 +10612,12 @@ static void HandleGamepadAxisInput(GamepadInfo *gi, int axis, Sint16 value) {
   if (axis == SDL_CONTROLLER_AXIS_LEFTX || axis == SDL_CONTROLLER_AXIS_LEFTY) {
     *(axis == SDL_CONTROLLER_AXIS_LEFTX ? &gi->last_axis_x : &gi->last_axis_y) = value;
     int buttons = 0;
-    int deadzone = ConfigPlayerDeadzone((int)(gi - g_gamepad));
-    if (gi->last_axis_x * gi->last_axis_x + gi->last_axis_y * gi->last_axis_y >= deadzone * deadzone) {
+    const int deadzone = ConfigPlayerDeadzone((int)(gi - g_gamepad));
+    /* 64 bits: with both axes at -32768 the sum does not fit an int. A stick
+     * at rest points nowhere, also with a deadzone of 0. */
+    const int64_t radius2 = (int64_t)gi->last_axis_x * gi->last_axis_x +
+                            (int64_t)gi->last_axis_y * gi->last_axis_y;
+    if (radius2 > 0 && radius2 >= (int64_t)deadzone * deadzone) {
       // in the non deadzone part, divide the circle into eight 45 degree
       // segments rotated by 22.5 degrees that control which direction to move.
       static const uint8 kSegmentToButtons[8] = {
