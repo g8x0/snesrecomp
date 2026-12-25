@@ -241,6 +241,7 @@ static void HandleGamepadInput(GamepadInfo *gi, int button, bool pressed);
 static void EndPadTap(void);
 static void HandleInput(int keyCode, int keyMod, bool pressed);
 static void HandleCommand(uint32 j, bool pressed);
+static bool KeyRunsWhileHeld(int cmd);
 static void PollLocalControls(const uint8_t *keys);
 static uint16_t PollTitleActions(void);
 static void RequestScreenshot(void);
@@ -9119,6 +9120,9 @@ error_reading:;
           break;
         }
 #endif
+        if (SNESRECOMP_SDL_EVENT_REPEAT(event) &&
+            !KeyRunsWhileHeld(FindCmdForSdlKey(SNESRECOMP_SDL_EVENT_KEY(event), SNESRECOMP_SDL_EVENT_MOD(event))))
+          break;
         HandleInput(SNESRECOMP_SDL_EVENT_KEY(event),
                     SNESRECOMP_SDL_EVENT_MOD(event), true);
         break;
@@ -10266,6 +10270,15 @@ static void HandleCommand(uint32 j, bool pressed) {
     default: assert(0);
     }
   }
+}
+
+/* The keyboard repeats a held key. Volume and window size may run on and the
+ * controls and Turbo are levels; any other command (pause, fullscreen, a state
+ * save) is one press. */
+static bool KeyRunsWhileHeld(int cmd) {
+  return cmd == kKeys_VolumeUp || cmd == kKeys_VolumeDown ||
+         cmd == kKeys_WindowBigger || cmd == kKeys_WindowSmaller || cmd == kKeys_Turbo ||
+         ConfigSeatForControl(cmd) >= 0;
 }
 
 static void HandleInput(int keyCode, int keyMod, bool pressed) {
